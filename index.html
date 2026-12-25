@@ -757,25 +757,7 @@ function onHand(lm, label, now) {
   let center = { x: 1 - lm[9].x, y: lm[9].y }; // 镜像后的屏幕方向
   if (hand.center) center = { x: hand.center.x + (center.x - hand.center.x) * .62, y: hand.center.y + (center.y - hand.center.y) * .62 };
 
-  // 校准：第一次张开的手就认定为右手，避开前置摄像头左右标签反转问题
-  if (!hand.lockedLabel) {
-    hand.landmarks = lm;
-    if (gesture === "open") {
-      if (!hand.calibrateStart) hand.calibrateStart = now;
-      const p = Math.min(100, Math.round((now - hand.calibrateStart) / 3.5));
-      setStatus(`保持右手张开，校准中 <b>${p}%</b>`);
-      if (now - hand.calibrateStart >= 350) {
-        hand.lockedLabel = "any"; hand.active = true; hand.sizeBase = dist(lm[0], lm[9]);
-        setStatus("✅ <b>右手已锁定</b>，开始隔空操控");
-        toast("右手校准完成"); buzz(14);
-      }
-    } else {
-      hand.calibrateStart = 0;
-      setStatus("请举起<b>右手</b>，五指张开对准镜头");
-    }
-    return;
-  }
-  // 不再用左右手标签拦截：前置摄像头镜像下标签会翻转，同一只右手也会被误判
+  // 不锁定右手：镜头前检测到手就直接操控
   hand.active = true;
   hand.landmarks = lm;
   hand.tip = mapPoint(lm[8]);
@@ -902,7 +884,7 @@ async function startCamera() {
     $("#intro").classList.add("hide");
     setGuide("hand");
     $("#modeBtn").innerHTML = "触屏<br>模式";
-    setStatus("请举起<b>右手</b>，五指张开对准镜头");
+    setStatus("举起<b>右手</b>对准镜头，直接开始操控");
     detecting = true;
     requestAnimationFrame(detectLoop);
   } catch (err) {
