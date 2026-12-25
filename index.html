@@ -825,7 +825,7 @@ async function loadLandmarker(forceCpu) {
   ];
   const opts = (delegate, url) => ({
     baseOptions: { modelAssetPath: url, delegate },
-    runningMode: "VIDEO", numHands: 1,
+    runningMode: "VIDEO", numHands: 2,
     minHandDetectionConfidence: .25, minHandPresenceConfidence: .25, minTrackingConfidence: .25
   });
   let lastErr = null;
@@ -890,7 +890,14 @@ function detectLoop() {
   if (landmarker && video.readyState >= 2 && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     try {
-      const res = landmarker.detectForVideo(video, now);
+      if (!detectLoop.cv) {
+        detectLoop.cv = document.createElement("canvas");
+        detectLoop.cv.width = 384; detectLoop.cv.height = 288;
+      }
+      const g = detectLoop.cv.getContext("2d");
+      g.filter = "brightness(1.7) contrast(1.15)";
+      g.drawImage(video, 0, 0, 384, 288);
+      const res = landmarker.detectForVideo(detectLoop.cv, now);
       detectErrCount = 0; scanFrames++;
       if (res.landmarks && res.landmarks.length) {
         onHand(res.landmarks[0], "Right", now);
