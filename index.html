@@ -415,15 +415,32 @@ function particleColor(p) {
   if (p.tip && p.shade === 0) return th.tip;
   return th.leaf[p.shade % 4];
 }
-const sparkles = Array.from({ length: 1700 }, () => {
-  const t = Math.pow(Math.random(), .9);
-  const r = treeRadius(t) * Math.sqrt(Math.random()) * .98;
+const sparkles = [];
+for (let i = 0; i < 2300; i++) {
+  // 七层枝裙：层内聚集，层间留隙，转起来能看出立体分层
+  const layer = Math.floor(Math.pow(Math.random(), .85) * 7);
+  const t = Math.min(1, (layer + Math.random() * .72) / 7);
+  const r = treeRadius(t) * (0.55 + 0.45 * Math.sqrt(Math.random())) * .98;
   const a = Math.random() * Math.PI * 2;
-  return { x: Math.cos(a) * r, y: -1 + t * 2.05, z: Math.sin(a) * r,
+  sparkles.push({ x: Math.cos(a) * r, y: -1 + t * 2.05, z: Math.sin(a) * r,
     size: .55 + Math.random() * 1.35, phase: Math.random() * Math.PI * 2,
-    color: ["#ffd98a","#a7f3d0","#ffffff","#fda4af"][(Math.random() * 4) | 0] };
-});
-for (const c of ["#ffd98a","#a7f3d0","#ffffff","#fda4af"]) if (!sprites[c]) sprites[c] = makeSprite(c);
+    color: ["#ffd98a","#a7f3d0","#ffffff","#6ee7b7"][(Math.random() * 4) | 0] });
+}
+for (let i = 0; i < 300; i++) { // 螺旋花环：绕树三圈半的金色光带
+  const t = i / 300, a = t * Math.PI * 7;
+  const r = treeRadius(t) * 1.0;
+  sparkles.push({ x: Math.cos(a) * r, y: -1 + t * 2.0, z: Math.sin(a) * r,
+    size: 1.0 + Math.random() * .7, phase: Math.random() * Math.PI * 2, color: "#ffd98a" });
+}
+for (let i = 0; i < 110; i++) { // 装饰球：贴在树表面的彩色大光点
+  const t = Math.pow(Math.random(), .9), a = Math.random() * Math.PI * 2;
+  const r = treeRadius(t) * .99;
+  sparkles.push({ x: Math.cos(a) * r, y: -1 + t * 2.0, z: Math.sin(a) * r,
+    size: 1.7 + Math.random() * 1.1, phase: Math.random() * Math.PI * 2,
+    color: ["#fda4af","#ffd98a","#fca5a5"][(Math.random() * 3) | 0] });
+}
+for (const c of ["#ffd98a","#a7f3d0","#ffffff","#fda4af","#6ee7b7","#fca5a5"])
+  if (!sprites[c]) sprites[c] = makeSprite(c);
 const snow = Array.from({ length: 80 }, () => ({
   x: Math.random(), y: Math.random(), s: .6 + Math.random() * 1.8,
   v: .012 + Math.random() * .03, drift: Math.random() * Math.PI * 2
@@ -434,7 +451,7 @@ const tree = {
   cx: .5, cy: .36, cxTarget: .5, cyTarget: .36,
   assemble: 0, assembleTarget: 1, assembleFrom: 0, assembleStart: performance.now(),
   flash: 0, wish: null, wishCooldown: 0,
-  zoom: 1, zoomTarget: 1, snowOn: true, autoSpin: true, bursts: [], pRotY: 0, pRotVel: 0, quality: 1
+  zoom: 1, zoomTarget: 1, snowOn: true, autoSpin: true, bursts: [], pRotY: 0, pRotVel: 0, pRotX: 0, quality: 1
 };
 function setAssemble(target) {
   if (tree.assembleTarget === target) return;
@@ -471,7 +488,7 @@ function draw(now, dt) {
   const tx = (tree.cx - .5) * W * .55, ty = (tree.cy - .43) * H * .45 + Math.sin(now / 1800) * 5;
   treeImg.style.transform =
     `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) perspective(900px) rotateY(${rotDeg}deg) scale(${imgScale})`;
-  treeImg.style.opacity = String(.08 + .54 * tree.assemble);
+  treeImg.style.opacity = String((.08 + .54 * tree.assemble) * (1 - .62 * Math.abs(Math.sin(tree.pRotY))));
   treeImg.style.clipPath = `inset(${(1 - tree.assemble) * 76}% 0 0 0)`;
   treeImg.style.filter = `hue-rotate(${[0,34,-24][themeIdx]}deg) saturate(${.98 + tree.flash * .3}) brightness(${1.02 + tree.flash * .28})`;
 
@@ -638,7 +655,8 @@ function draw(now, dt) {
   ctx.globalCompositeOperation = "source-over";
 
   // 3D 全息光尘：独立 Y 轴旋转，带深度明暗
-  tree.pRotY += tree.pRotVel + (tree.autoSpin ? .0045 : 0);
+  tree.pRotY += tree.pRotVel + (tree.autoSpin ? .0075 : 0);
+  tree.pRotX += ((tree.tilt - .16) * .55 - tree.pRotX) * .06;
   tree.pRotVel *= .95;
   const pCos = Math.cos(tree.pRotY), pSin = Math.sin(tree.pRotY);
   const sparkCount = Math.floor(sparkles.length * tree.quality);
@@ -646,8 +664,10 @@ function draw(now, dt) {
   for (let i = 0; i < sparkCount; i++) {
     const sp = sparkles[i];
     const x2 = sp.x * pCos - sp.z * pSin, z2 = sp.x * pSin + sp.z * pCos;
-    const f = 2.6 / (2.6 + z2);
-    const sx = cx + x2 * scaleX * f, sy = cy - sp.y * scaleY * f;
+    const y2 = sp.y * Math.cos(tree.pRotX) - z2 * Math.sin(tree.pRotX);
+    const z3 = sp.y * Math.sin(tree.pRotX) + z2 * Math.cos(tree.pRotX);
+    const f = 2.6 / (2.6 + z3);
+    const sx = cx + x2 * scaleX * f, sy = cy - y2 * scaleY * f;
     const tw = .45 + .55 * Math.abs(Math.sin(now / 650 + sp.phase));
     ctx.globalAlpha = Math.min(1, (.18 + .82 * Math.max(0, Math.min(1, (f - .74) / .5))) * tw)
       * (.3 + .85 * tree.assemble);
@@ -692,7 +712,7 @@ function draw(now, dt) {
 const hand = {
   active: false, landmarks: null, lockedLabel: null,
   gesture: "none", stableGesture: "none", stableCount: 0,
-  center: null, prevCenter: null, calibrateStart: 0, lastSeen: 0, tip: null, trail: [], sizeBase: 0, lastTriggerAt: 0, openHold: 0
+  center: null, prevCenter: null, calibrateStart: 0, lastSeen: 0, tip: null, trail: [], sizeBase: 0, lastTriggerAt: 0, openHold: 0, pinchLocked: false, pinchRelease: 0
 };
 const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
   [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
@@ -709,8 +729,8 @@ function classify(lm) {
   const upCount = up.filter(Boolean).length;
   const downCount = down.filter(Boolean).length;
   // 捏合：进入要捏得很近，捏住后放宽（迟滞），且食指中指不能同时伸直
-  const pinchEnter = pinchDist < .34 && !(up[0] && up[1]);
-  const pinchHold = hand.stableGesture === "pinch" && pinchDist < .5 && upCount <= 2;
+  const pinchEnter = pinchDist < .42 && !(up[0] && up[1]);
+  const pinchHold = hand.pinchLocked && pinchDist < .78;
   if (pinchEnter || pinchHold) return "pinch";
   // 比耶：食指中指明确伸直，无名指小指明确弯曲
   if (up[0] && up[1] && down[2] && down[3] && pinchDist > .6) return "peace";
@@ -772,6 +792,11 @@ function onHand(lm, label, now) {
     tree.zoomTarget = Math.max(.8, Math.min(1.5, handSizeNow / hand.sizeBase));
   }
 
+  if (hand.pinchLocked) {
+    if (gesture === "pinch") hand.pinchRelease = 0;
+    else if (++hand.pinchRelease < 4) gesture = "pinch";
+    else { hand.pinchLocked = false; hand.pinchRelease = 0; }
+  }
   // 手势防抖：移动类 2 帧，触发类更久，比耶/拇指要保持住才算
   const NEED = { open: 2, pinch: 2, move: 2, fist: 4, point: 4, peace: 10, thumb: 10 };
   if (gesture === hand.gesture) hand.stableCount++;
@@ -779,6 +804,7 @@ function onHand(lm, label, now) {
   const stable = hand.stableCount >= (NEED[gesture] || 3) ? gesture : hand.stableGesture;
   const changed = stable !== hand.stableGesture;
   hand.stableGesture = stable;
+  if (stable === "pinch") hand.pinchLocked = true;
   const nowMs = performance.now();
   const canTrigger = nowMs - hand.lastTriggerAt > 1000;
   const markTrigger = () => { hand.lastTriggerAt = nowMs; };
@@ -801,11 +827,15 @@ function onHand(lm, label, now) {
     tree.pRotVel += ((center.x - .5) * .035 - tree.pRotVel) * .12;
   }
   if (stable === "pinch" && hand.prevCenter) {
-    tree.rotY = Math.max(-.95, Math.min(.95, tree.rotY + (center.x - hand.prevCenter.x) * 3.2));
-    tree.pRotY += (center.x - hand.prevCenter.x) * 6.5;
-    tree.rotVel = (center.x - hand.prevCenter.x) * .8;
-    tree.tiltTarget = Math.max(-.25, Math.min(.6, tree.tiltTarget + (center.y - hand.prevCenter.y) * 2.2));
-  }
+    const pinchPt = { x: (lm[4].x + lm[8].x) / 2, y: (lm[4].y + lm[8].y) / 2 };
+    const prevPt = hand.prevPinchPt || pinchPt;
+    const dx = (1 - pinchPt.x) - (1 - prevPt.x), dy = pinchPt.y - prevPt.y;
+    tree.rotY = Math.max(-.95, Math.min(.95, tree.rotY + dx * 3.4));
+    tree.pRotY += dx * 7;
+    tree.rotVel = dx * .8;
+    tree.tiltTarget = Math.max(-.25, Math.min(.6, tree.tiltTarget + dy * 2.2));
+    hand.prevPinchPt = pinchPt;
+  } else hand.prevPinchPt = null;
   if (stable === "point" && changed && canTrigger) { launchWish(); markTrigger(); }
   if (stable === "peace" && changed && canTrigger) { cycleTheme(); markTrigger(); }
   if (stable === "thumb" && changed && canTrigger) {
