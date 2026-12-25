@@ -691,55 +691,46 @@ function draw(now, dt) {
 const hand = {
   active: false, landmarks: null, lockedLabel: null,
   gesture: "none", stableGesture: "none", stableCount: 0,
-  center: null, prevCenter: null, calibrateStart: 0, lastSeen: 0, tip: null, trail: [], sizeBase: 0
+  center: null, prevCenter: null, calibrateStart: 0, lastSeen: 0, tip: null, trail: [], sizeBase: 0, lastTriggerAt: 0, openHold: 0
 };
 const CONNECTIONS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
   [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
-function fingerUp(lm, tip, pip) { return dist(lm[tip], lm[0]) > dist(lm[pip], lm[0]) * 1.04; }
+function fingerRatio(lm, tip, pip) {
+  return dist(lm[tip], lm[0]) / Math.max(dist(lm[pip], lm[0]), .001);
+}
 function classify(lm) {
   const handSize = Math.max(dist(lm[0], lm[9]), .001);
-  const pinch = dist(lm[4], lm[8]) / handSize < .46;
-  const up = [fingerUp(lm, 8, 6), fingerUp(lm, 12, 10), fingerUp(lm, 16, 14), fingerUp(lm, 20, 18)];
+  const pinchDist = dist(lm[4], lm[8]) / handSize;
+  const ratios = [fingerRatio(lm,8,6), fingerRatio(lm,12,10), fingerRatio(lm,16,14), fingerRatio(lm,20,18)];
+  const up = ratios.map(r => r > 1.14);        // 明确伸直
+  const down = ratios.map(r => r < .97);       // 明确弯曲
   const upCount = up.filter(Boolean).length;
-  if (up[0] && up[1] && !up[2] && !up[3]) return "peace";
-  if (upCount === 0 && lm[4].y < lm[3].y && lm[3].y < lm[0].y &&
-      dist(lm[4], lm[0]) / handSize > 1.05) return "thumb";
-  if (pinch && upCount <= 2) return "pinch";
-  if (upCount === 0) return "fist";
-  if (up[0] && upCount === 1) return "point";
+  const downCount = down.filter(Boolean).length;
+  // 捏合：进入要捏得很近，捏住后放宽（迟滞），且食指中指不能同时伸直
+  const pinchEnter = pinchDist < .34 && !(up[0] && up[1]);
+  const pinchHold = hand.stableGesture === "pinch" && pinchDist < .5 && upCount <= 2;
+  if (pinchEnter || pinchHold) return "pinch";
+  // 比耶：食指中指明确伸直，无名指小指明确弯曲
+  if (up[0] && up[1] && down[2] && down[3] && pinchDist > .6) return "peace";
+  // 食指：只有食指伸直，其余明确弯曲，且离拇指远（防捏合误判）
+  if (up[0] && down[1] && down[2] && down[3] && pinchDist > .65) return "point";
+  // 张开：至少三指明确伸直
   if (upCount >= 3) return "open";
-  return "move";
-}
-function mapPoint(p) {
-  // 视频 object-fit:cover + 镜像，关键点映射到屏幕坐标
-  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
-  const s = Math.max(W / vw, H / vh);
-  const dw = vw * s, dh = vh * s;
-  return { x: (W - dw) / 2 + (1 - p.x) * dw, y: (H - dh) / 2 + p.y * dh };
-}
-function drawHand(lm) {
-  const pts = lm.map(mapPoint);
-  ctx.save();
-  ctx.strokeStyle = "rgba(125,255,212,.75)"; ctx.lineWidth = 2;
-  ctx.shadowColor = "rgba(0,255,195,.9)"; ctx.shadowBlur = 9;
-  ctx.beginPath();
-  for (const [a, b] of CONNECTIONS) { ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); }
-  ctx.stroke();
-  ctx.fillStyle = "#eafff5";
-  for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
-  ctx.restore();
-}
-function highlightChip(g) {
-  document.querySelectorAll(".chip").forEach(ch => {
-    const key = ch.dataset.g;
-    ch.classList.toggle("on", key === g || (key === "spread" && g === "open" && tree.assembleTarget === 0));
-  });
+  // 竖拇指：四指全弯，拇指明显高过手腕
+  if (downCount === 4 && (lm[0].y - lm[4].y) / handSize > .6 &&
+      dist(lm[4], lm[0]) / handSize > 1.3) return "thumb";
+  // 握拳：四指全弯且指尖收拢到掌心附近
+  if (downCount === 4) {
+    const tipAvg = [8,12,16,20].reduce((a,i) => a + dist(lm[i], lm[9]), 0) / 4 / handSize;
+    if (tipAvg < .9) return "fist";
+  }
+  return "move"; // 模糊过渡姿态：中立，不触发任何指令
 }
 const GESTURE_TEXT = {
   open: "右手张开 · 移动操控中", pinch: "捏合中 · 拖动旋转",
   fist: "握拳 · 粒子塌缩", point: "食指 · 许愿升空", move: "已锁定右手",
-  peace: "比耶 · 换主题", thumb: "竖拇指 · 点亮整棵树"
+  peace: "比耶保持住 · 换主题", thumb: "竖拇指保持住 · 点亮整棵树"
 };
 function onHand(lm, label, now) {
   hand.lastSeen = now;
@@ -780,18 +771,28 @@ function onHand(lm, label, now) {
     tree.zoomTarget = Math.max(.8, Math.min(1.5, handSizeNow / hand.sizeBase));
   }
 
-  // 手势防抖：连续 3 帧一致才切换
+  // 手势防抖：移动类 2 帧，触发类更久，比耶/拇指要保持住才算
+  const NEED = { open: 2, pinch: 2, move: 2, fist: 4, point: 4, peace: 10, thumb: 10 };
   if (gesture === hand.gesture) hand.stableCount++;
   else { hand.gesture = gesture; hand.stableCount = 1; }
-  const stable = hand.stableCount >= 2 ? gesture : hand.stableGesture;
+  const stable = hand.stableCount >= (NEED[gesture] || 3) ? gesture : hand.stableGesture;
   const changed = stable !== hand.stableGesture;
   hand.stableGesture = stable;
+  const nowMs = performance.now();
+  const canTrigger = nowMs - hand.lastTriggerAt > 1000;
+  const markTrigger = () => { hand.lastTriggerAt = nowMs; };
   highlightChip(stable);
   if (GESTURE_TEXT[stable]) setStatus(GESTURE_TEXT[stable]);
 
-  if (stable === "fist" && changed) setAssemble(0);
+  if (stable === "fist" && changed && canTrigger && tree.assembleTarget === 1) {
+    setAssemble(0); markTrigger();
+  }
   if (stable === "open") {
-    if (tree.assembleTarget === 0) setAssemble(1);
+    // 塌缩后保持张掌约半秒才重组，防止握拳松开瞬间误触
+    hand.openHold = tree.assembleTarget === 0 ? hand.openHold + 1 : 0;
+    if (tree.assembleTarget === 0 && hand.openHold >= 8 && canTrigger) {
+      setAssemble(1); markTrigger(); hand.openHold = 0;
+    }
     tree.cxTarget = .5 + (center.x - .5) * .52;
     tree.cyTarget = .43 + (center.y - .5) * .26;
     tree.tiltTarget = .16 + (center.y - .5) * .65;
@@ -804,9 +805,10 @@ function onHand(lm, label, now) {
     tree.rotVel = (center.x - hand.prevCenter.x) * .8;
     tree.tiltTarget = Math.max(-.25, Math.min(.6, tree.tiltTarget + (center.y - hand.prevCenter.y) * 2.2));
   }
-  if (stable === "point" && changed) launchWish();
-  if (stable === "peace" && changed) cycleTheme();
-  if (stable === "thumb" && changed) {
+  if (stable === "point" && changed && canTrigger) { launchWish(); markTrigger(); }
+  if (stable === "peace" && changed && canTrigger) { cycleTheme(); markTrigger(); }
+  if (stable === "thumb" && changed && canTrigger) {
+    markTrigger();
     tree.flash = 1; buzz(14); playChime([1046, 1318, 1568]);
     tree.bursts.push({ x: cx0(), y: H * .4, start: performance.now(), seed: Math.random() * 6 });
     toast("整棵树点亮了");
@@ -931,8 +933,8 @@ function setGuide(mode) {
     ? [["", "拖动 · 旋转"], ["", "双指 · 缩放"], ["", "点按 · 光爆"],
        ["", "双击 · 许愿"], ["", "长按 · 重组"], ["", "上滑 · 许愿"]]
     : [["open", "张开 · 移动"], ["pinch", "捏合 · 旋转"], ["fist", "握拳 · 塌缩"],
-       ["spread", "张掌 · 重组"], ["point", "食指 · 许愿"], ["peace", "比耶 · 主题"],
-       ["thumb", "拇指 · 点亮"]];
+       ["spread", "张掌 · 重组"], ["point", "食指 · 许愿"], ["peace", "比耶保持 · 主题"],
+       ["thumb", "拇指保持 · 点亮"]];
   document.querySelector("#guide").innerHTML =
     items.map(([g, t]) => `<span class="chip" data-g="${g}">${t}</span>`).join("");
 }
