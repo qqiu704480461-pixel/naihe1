@@ -728,7 +728,7 @@ function classify(lm) {
   const downCount = down.filter(Boolean).length;
   // 捏合：进入要捏得很近，捏住后放宽（迟滞），且食指中指不能同时伸直
   const pinchEnter = pinchDist < .42 && !(up[0] && up[1]);
-  const pinchHold = hand.pinchLocked && pinchDist < .78;
+  const pinchHold = hand.pinchLocked && pinchDist < .58 && upCount < 3 && downCount < 4;
   if (pinchEnter || pinchHold) return "pinch";
   // 比耶：食指中指明确伸直，无名指小指明确弯曲
   if (up[0] && up[1] && down[2] && down[3] && pinchDist > .6) return "peace";
@@ -787,7 +787,7 @@ function onHand(lm, label, now) {
 
   if (hand.pinchLocked) {
     if (gesture === "pinch") hand.pinchRelease = 0;
-    else if (++hand.pinchRelease < 4) gesture = "pinch";
+    else if (++hand.pinchRelease < 2) gesture = "pinch";
     else { hand.pinchLocked = false; hand.pinchRelease = 0; }
   }
   // 手势防抖：移动类 2 帧，触发类更久，比耶/拇指要保持住才算
