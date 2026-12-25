@@ -19,10 +19,10 @@
   }
   #cam {
     position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
-    transform:scaleX(-1); opacity:0; transition:opacity .9s ease;
-    filter:brightness(.42) saturate(.75) contrast(1.08);
+    transform:scaleX(-1); opacity:.88; transition:opacity .9s ease;
+    filter:brightness(1.05) saturate(.75) contrast(1.08);
   }
-  body.cam-on #cam { opacity:1; }
+  body.cam-on #cam { opacity:.88; }
   #bgGlow {
     position:absolute; inset:0; pointer-events:none;
     background:
@@ -830,7 +830,7 @@ async function loadLandmarker(forceCpu) {
   });
   let lastErr = null;
   for (const url of MODEL_URLS) {
-    for (const delegate of (forceCpu ? ["CPU"] : ["GPU", "CPU"])) {
+    for (const delegate of (forceCpu ? ["CPU"] : ["CPU", "GPU"])) {
       try {
         landmarker = await vision.HandLandmarker.createFromOptions(fileset, opts(delegate, url));
         return landmarker;
