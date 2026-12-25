@@ -824,7 +824,7 @@ function onHand(lm, label, now) {
 }
 function onNoHand(now) {
   hand.landmarks = null; hand.tip = null;
-  if (hand.lockedLabel && now - hand.lastSeen > 900) {
+  if (hand.active && now - hand.lastSeen > 900) {
     hand.active = false; hand.stableGesture = "none"; hand.gesture = "none";
     highlightChip("none");
     setStatus("右手离开镜头了，举回来继续玩");
