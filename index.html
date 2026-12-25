@@ -765,7 +765,7 @@ function onHand(lm, label, now) {
       const p = Math.min(100, Math.round((now - hand.calibrateStart) / 3.5));
       setStatus(`保持右手张开，校准中 <b>${p}%</b>`);
       if (now - hand.calibrateStart >= 350) {
-        hand.lockedLabel = label; hand.active = true; hand.sizeBase = dist(lm[0], lm[9]);
+        hand.lockedLabel = "any"; hand.active = true; hand.sizeBase = dist(lm[0], lm[9]);
         setStatus("✅ <b>右手已锁定</b>，开始隔空操控");
         toast("右手校准完成"); buzz(14);
       }
@@ -775,12 +775,7 @@ function onHand(lm, label, now) {
     }
     return;
   }
-  if (label !== hand.lockedLabel) {
-    hand.landmarks = null;
-    setStatus("这不是校准的右手，请换<b>右手</b>");
-    highlightChip("none");
-    return;
-  }
+  // 不再用左右手标签拦截：前置摄像头镜像下标签会翻转，同一只右手也会被误判
   hand.active = true;
   hand.landmarks = lm;
   hand.tip = mapPoint(lm[8]);
@@ -933,11 +928,7 @@ function detectLoop() {
     try {
       const res = landmarker.detectForVideo(video, now);
       if (res.landmarks && res.landmarks.length) {
-        let idx = 0;
-        if (hand.lockedLabel && res.handedness) {
-          const found = res.handedness.findIndex(h => h[0] && h[0].categoryName === hand.lockedLabel);
-          if (found >= 0) idx = found;
-        }
+        const idx = 0;
         const label = res.handedness && res.handedness[idx] && res.handedness[idx][0]
           ? res.handedness[idx][0].categoryName : "Right";
         onHand(res.landmarks[idx], label, now);
